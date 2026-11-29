@@ -10,7 +10,7 @@ import {
 } from "react-icons/fa";
 import { useEffect, useState } from "react";
 import api from "../../services/api";
-import { getSocket } from "../services/socket";
+import { getSocket } from "../../services/socket";
 
 
 const Navbar = () => {
