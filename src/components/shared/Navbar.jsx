@@ -10,6 +10,8 @@ import {
 } from "react-icons/fa";
 import { useEffect, useState } from "react";
 import api from "../../services/api";
+import { getSocket } from "../services/socket";
+
 
 const Navbar = () => {
   const navigate = useNavigate();
@@ -35,25 +37,56 @@ const Navbar = () => {
   };
   const [notifications, setNotifications] = useState([]);
   useEffect(() => {
+    if (!user?.id) return;
+
+    const socket = getSocket();
+
+    // Listen for new notifications
+    const handleNewNotification = (notification) => {
+      setNotifications((prev) => {
+        // Prevent duplicate notifications
+        if (prev.some((item) => item._id === notification._id)) {
+          return prev;
+        }
+
+        return [notification, ...prev];
+      });
+    };
+
+    socket?.on("notification:new", handleNewNotification);
+
+    // Fetch existing notifications
     const fetchNotifications = async () => {
       try {
         const res = await api.get(
           `/notifications/${user.id}`
         );
 
-        setNotifications(res.data.notifications || []);
+        setNotifications((prev) => {
+          const merged = [...prev, ...(res.data.notifications || [])];
+
+          return merged.filter(
+            (item, index, self) =>
+              index === self.findIndex(
+                (notification) => notification._id === item._id
+              )
+          );
+        });
       } catch (error) {
         console.log(error);
       }
     };
 
-    if (user?.id) {
-      fetchNotifications();
-    }
+    fetchNotifications();
+
+    // Clean up listener
+    return () => {
+      socket?.off("notification:new", handleNewNotification);
+    };
   }, [user?.id]);
   const unreadCount = (notifications || []).filter(
-  (notification) => !notification.read
-).length;
+    (notification) => !notification.read
+  ).length;
 
   const handleOpenNotifications = async () => {
     try {

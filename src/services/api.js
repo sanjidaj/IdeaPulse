@@ -1,6 +1,9 @@
 
 import axios from "axios";
-
+import {
+  reconnectSocket,
+  disconnectSocket,
+} from "./socket";
 const API_URL = `${import.meta.env.VITE_API_URL}/api`;
 
 const api = axios.create({
@@ -14,7 +17,9 @@ let accessToken = null;
 export const setAccessToken = (token) => {
   accessToken = token;
 };
-
+export const getAccessToken = () => {
+  return accessToken;
+};
 export const clearAccessToken = () => {
   accessToken = null;
 };
@@ -71,6 +76,7 @@ api.interceptors.response.use(
             const newToken = response.data.accessToken;
 
             setAccessToken(newToken);
+            reconnectSocket(newToken);
 
             return newToken;
           })
@@ -85,6 +91,7 @@ api.interceptors.response.use(
 
       return api(originalRequest);
     } catch (refreshError) {
+      disconnectSocket();
       clearAccessToken();
       localStorage.removeItem("user");
 

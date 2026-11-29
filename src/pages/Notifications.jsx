@@ -7,6 +7,7 @@ import {
     FaBell,
 } from "react-icons/fa";
 import { useNavigate } from "react-router";
+import { getSocket } from "../services/socket";
 
 const Notifications = () => {
     const user = JSON.parse(localStorage.getItem("user"));
@@ -16,13 +17,41 @@ const Notifications = () => {
     const navigate = useNavigate();
 
     useEffect(() => {
+        const socket = getSocket();
+
+        // Listen for newly created notifications
+        const handleNewNotification = (notification) => {
+            setNotifications((prev) => {
+                // Prevent duplicate notifications
+                if (prev.some((item) => item._id === notification._id)) {
+                    return prev;
+                }
+
+                return [notification, ...prev];
+            });
+        };
+
+        socket?.on("notification:new", handleNewNotification);
+
+        // Fetch previously saved notifications from MongoDB
         const fetchNotifications = async () => {
             try {
                 const res = await api.get(
                     `/notifications/${user.id}`
                 );
 
-                setNotifications(res.data.notifications);
+                setNotifications((prev) => {
+                    // Merge fetched notifications with any received in real time
+                    const merged = [...prev, ...res.data.notifications];
+
+                    return merged.filter(
+                        (item, index, self) =>
+                            index === self.findIndex(
+                                (notification) =>
+                                    notification._id === item._id
+                            )
+                    );
+                });
             } catch (error) {
                 console.log(error);
             } finally {
@@ -31,6 +60,11 @@ const Notifications = () => {
         };
 
         fetchNotifications();
+
+        // Remove listener when component unmounts
+        return () => {
+            socket?.off("notification:new", handleNewNotification);
+        };
     }, [user.id]);
 
     const handleNotificationClick = async (notification) => {
@@ -184,8 +218,8 @@ const Notifications = () => {
                                 key={notification._id}
                                 onClick={() => handleNotificationClick(notification)}
                                 className={`flex items-center gap-4 px-5 py-4 border-b border-gray-100 last:border-b-0 cursor-pointer transition-colors hover:bg-[#F8FBFD] ${!notification.read
-                                        ? "bg-[#F8FBFD]"
-                                        : "bg-white"
+                                    ? "bg-[#F8FBFD]"
+                                    : "bg-white"
                                     }`}
                             >
                                 {/* Icon */}

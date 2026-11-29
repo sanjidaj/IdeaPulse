@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { Mail, Lock, Eye, EyeOff, Loader2 } from "lucide-react";
 // import logoImg from "../assets/logo.png"
 import { setAccessToken } from "../services/api";
+import { connectSocket } from "../services/socket";
 const Login = () => {
   const navigate = useNavigate();
 
@@ -42,6 +43,7 @@ const handleSubmit = async (e) => {
 
     // Store access token in memory
     setAccessToken(res.data.accessToken);
+    connectSocket(res.data.accessToken);
 
     // Keep user information in localStorage
     localStorage.setItem("user", JSON.stringify(res.data.user));

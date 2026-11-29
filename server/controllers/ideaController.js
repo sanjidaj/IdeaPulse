@@ -53,12 +53,14 @@ const populateComments = async (idea) => {
   return idea;
 };
 
-// Create notification without interrupting the main interaction
+
+// Create and emit notification without interrupting the main interaction
 const createInteractionNotification = async ({
   idea,
   userId,
   type,
   message,
+  io,
 }) => {
   try {
     // Do not notify users about their own interactions
@@ -72,13 +74,33 @@ const createInteractionNotification = async ({
       return;
     }
 
-    await Notification.create({
+    // 1. Save notification in MongoDB
+    const notification = await Notification.create({
       recipient: idea.userId,
       sender: userId,
       ideaId: idea._id,
       type,
       message: `${sender.name} ${message}`,
     });
+    await notification.populate([
+  { path: "sender", select: "name" },
+  { path: "ideaId", select: "title" },
+]);
+
+    // 2. Get populated notification details
+    const populatedNotification = await Notification.findById(
+      notification._id
+    )
+      .populate("sender", "name")
+      .populate("ideaId", "title");
+
+    // 3. Send real-time notification to the idea owner's room
+    if (io) {
+      io.to(`user:${idea.userId}`).emit(
+        "notification:new",
+        populatedNotification
+      );
+    }
   } catch (error) {
     console.error("Notification Error:", error.message);
   }
@@ -298,6 +320,7 @@ export const likeIdea = async (req, res) => {
         userId,
         type: "like",
         message: "liked your idea",
+        io: req.app.get("io"),
       });
     }
 
@@ -416,6 +439,7 @@ export const saveIdea = async (req, res) => {
         userId,
         type: "save",
         message: "saved your idea",
+        io: req.app.get("io"),
       });
     }
 
@@ -479,6 +503,7 @@ export const addComment = async (req, res) => {
       userId,
       type: "comment",
       message: "commented on your idea",
+      io: req.app.get("io"),
     });
 
     await populateComments(idea);
