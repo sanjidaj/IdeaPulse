@@ -43,7 +43,7 @@ const handleSubmit = async (e) => {
 
     // Store access token in memory
     setAccessToken(res.data.accessToken);
-    
+    console.log("Access Token:", res.data.accessToken);
     connectSocket(res.data.accessToken);
 
     // Keep user information in localStorage

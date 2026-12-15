@@ -14,6 +14,7 @@ const IdeaDetails = () => {
     const navigate = useNavigate();
 
     const [idea, setIdea] = useState(null);
+    const [marketValidation, setMarketValidation] = useState(null);
     const [loading, setLoading] = useState(true);
 
     // Report modal states
@@ -28,11 +29,17 @@ const IdeaDetails = () => {
         localStorage.getItem("user") || "null"
     );
 
+    // Fetch idea details
     useEffect(() => {
         const fetchIdea = async () => {
             try {
                 const res = await api.get(`/ideas/${id}`);
-                setIdea(res.data.idea);
+
+                setIdea({
+    ...res.data.idea,
+    marketValidation: res.data.marketValidation,
+});
+                setMarketValidation(res.data.marketValidation);
             } catch (error) {
                 console.log(error);
             } finally {
@@ -110,6 +117,7 @@ const IdeaDetails = () => {
         <div className="min-h-screen bg-[#F5F7FA] mx-auto p-4 sm:p-6 lg:p-8">
             <div className="max-w-3xl mx-auto">
 
+                {/* Header */}
                 <div className="flex items-center justify-between mb-5">
                     <button
                         onClick={() => navigate(-1)}
@@ -129,10 +137,51 @@ const IdeaDetails = () => {
                     )}
                 </div>
 
+                {/* Idea Details */}
                 <IdeaCard
                     idea={idea}
                     openComments={openComments}
                 />
+
+                {/* Market Validation Score */}
+                {marketValidation && (
+                    <div className="mt-6 bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
+
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <h2 className="text-lg font-bold text-[#1A3D63]">
+                                    Market Validation Score
+                                </h2>
+
+                                <p className="text-xs text-gray-500 mt-1">
+                                    Based on community feedback and market signals
+                                </p>
+                            </div>
+
+                            <span className="text-3xl font-bold text-[#1A3D63]">
+                                {marketValidation.score}/100
+                            </span>
+                        </div>
+
+                        {/* Validation Factors */}
+                        <div className="flex flex-wrap gap-2 mt-4">
+                            {[
+                                "Commenter Diversity",
+                                "Comment Depth",
+                                "Comment Sentiment",
+                                "External Signals",
+                            ].map((title) => (
+                                <span
+                                    key={title}
+                                    className="text-xs px-3 py-1.5 rounded-full bg-[#F0F5FA] text-[#1A3D63] font-medium"
+                                >
+                                    {title}
+                                </span>
+                            ))}
+                        </div>
+
+                    </div>
+                )}
 
             </div>
 

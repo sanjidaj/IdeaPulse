@@ -1,9 +1,12 @@
+
 import mongoose from "mongoose";
 
 import Idea from "../models/idea.js";
 import User from "../models/User.js";
 import Notification from "../models/Notification.js";
 import { checkContent } from "../utils/contentModeration.js";
+import { calculateMarketValidation } from "../utils/marketValidation.js";
+
 // HELPER FUNCTIONS
 
 // Hidden ideas are visible only to their owner or an admin.
@@ -108,7 +111,6 @@ const createInteractionNotification = async ({
       { path: "ideaId", select: "title" },
     ]);
 
-    // Get populated notification details
     const populatedNotification = await Notification.findById(
       notification._id
     )
@@ -162,17 +164,18 @@ export const createIdea = async (req, res) => {
         message: "Please fill all required fields.",
       });
     }
-    // Check idea content before saving
-const moderation = checkContent(
-  [title, category, description, problem, solution].join(" ")
-);
 
-if (moderation.isBlocked) {
-  return res.status(400).json({
-    success: false,
-    message: moderation.reason,
-  });
-}
+    // Check idea content before saving
+    const moderation = checkContent(
+      [title, category, description, problem, solution].join(" ")
+    );
+
+    if (moderation.isBlocked) {
+      return res.status(400).json({
+        success: false,
+        message: moderation.reason,
+      });
+    }
 
     const idea = await Idea.create({
       title,
@@ -209,45 +212,22 @@ export const getIdeas = async (req, res) => {
       .sort({ createdAt: -1 })
       .populate("comments.user", "name");
 
-    const getLikes = (idea) => idea.likedBy || [];
-    const getSaves = (idea) => idea.savedBy || [];
-    const getComments = (idea) => idea.comments || [];
-
-    const maxLikes = Math.max(
-      ...ideas.map((idea) => getLikes(idea).length),
-      1
-    );
-
-    const maxSaves = Math.max(
-      ...ideas.map((idea) => getSaves(idea).length),
-      1
-    );
-
-    const maxComments = Math.max(
-      ...ideas.map((idea) => getComments(idea).length),
-      1
-    );
-
     const ideasWithScore = ideas.map((idea) => {
-      const likes = getLikes(idea).length;
-      const saves = getSaves(idea).length;
-      const comments = getComments(idea).length;
-
-      const likeScore = (likes / maxLikes) * 40;
-      const saveScore = (saves / maxSaves) * 35;
-      const commentScore = (comments / maxComments) * 25;
-
-      const validationScore = Math.round(
-        likeScore + saveScore + commentScore
+      const marketValidation = calculateMarketValidation(
+        idea.comments || []
       );
 
       return {
         ...idea.toObject(),
-        likedBy: getLikes(idea),
-        savedBy: getSaves(idea),
+
+        likedBy: idea.likedBy || [],
+        savedBy: idea.savedBy || [],
         dislikedBy: idea.dislikedBy || [],
-        comments: getComments(idea),
-        validationScore,
+        comments: idea.comments || [],
+
+        // Market-validation score replaces engagement score.
+        // Kept as validationScore for frontend compatibility.
+        validationScore: marketValidation.score,
       };
     });
 
@@ -320,13 +300,10 @@ export const likeIdea = async (req, res) => {
     const disliked = hasUser(idea.dislikedBy, userId);
 
     if (liked) {
-      // Remove existing like
       idea.likedBy = removeUser(idea.likedBy, userId);
     } else {
-      // Add like
       idea.likedBy.push(userId);
 
-      // Remove existing dislike
       if (disliked) {
         idea.dislikedBy = removeUser(
           idea.dislikedBy,
@@ -337,7 +314,6 @@ export const likeIdea = async (req, res) => {
 
     await idea.save();
 
-    // Create notification only when adding a like
     if (!liked) {
       await createInteractionNotification({
         idea,
@@ -388,16 +364,13 @@ export const dislikeIdea = async (req, res) => {
     const disliked = hasUser(idea.dislikedBy, userId);
 
     if (disliked) {
-      // Remove existing dislike
       idea.dislikedBy = removeUser(
         idea.dislikedBy,
         userId
       );
     } else {
-      // Add dislike
       idea.dislikedBy.push(userId);
 
-      // Remove existing like
       if (liked) {
         idea.likedBy = removeUser(
           idea.likedBy,
@@ -446,19 +419,16 @@ export const saveIdea = async (req, res) => {
     const saved = hasUser(idea.savedBy, userId);
 
     if (saved) {
-      // Unsave idea
       idea.savedBy = removeUser(
         idea.savedBy,
         userId
       );
     } else {
-      // Save idea
       idea.savedBy.push(userId);
     }
 
     await idea.save();
 
-    // Notify only when saving
     if (!saved) {
       await createInteractionNotification({
         idea,
@@ -497,15 +467,16 @@ export const addComment = async (req, res) => {
         message: "Comment cannot be empty.",
       });
     }
-    // Check comment content before saving
-const moderation = checkContent(text);
 
-if (moderation.isBlocked) {
-  return res.status(400).json({
-    success: false,
-    message: moderation.reason,
-  });
-}
+    // Check comment content before saving
+    const moderation = checkContent(text);
+
+    if (moderation.isBlocked) {
+      return res.status(400).json({
+        success: false,
+        message: moderation.reason,
+      });
+    }
 
     const idea = await Idea.findById(req.params.id);
 
@@ -758,7 +729,6 @@ export const searchIdeas = async (req, res) => {
         },
       ]);
 
-      // Populate comment user information
       await Idea.populate(ideas, {
         path: "comments.user",
         select: "name",
@@ -813,9 +783,18 @@ export const getIdeaById = async (req, res) => {
       });
     }
 
+    // Calculate market-validation score and factor breakdown
+    const marketValidation = calculateMarketValidation(
+      idea.comments || []
+    );
+
     return res.status(200).json({
       success: true,
-      idea,
+      idea: {
+        ...idea.toObject(),
+        validationScore: marketValidation.score,
+      },
+      marketValidation,
     });
   } catch (error) {
     console.error("Get Idea Error:", error);

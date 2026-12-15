@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import api from "../services/api";
 import toast from "react-hot-toast";
@@ -15,30 +16,21 @@ import {
     FaLightbulb,
     FaTrash,
     FaHeart,
-    FaRocket,
-    FaCheckCircle,
-    FaAdjust,
-    FaRegClock,
-    FaExclamationCircle,
     FaChartLine,
     FaChevronDown,
     FaChevronUp,
-    FaBookmark,
 } from "react-icons/fa";
 
 import { IoMdHeartEmpty } from "react-icons/io";
 import { MdOutlineInsertComment } from "react-icons/md";
 import { IoSend, IoFlagOutline, IoClose } from "react-icons/io5";
 
-// Get the MongoDB ID whether an item is populated or just an ObjectId string
-const getId = (item) => {
-    return String(item?._id ?? item ?? "");
-};
+// Get MongoDB ID whether populated or just an ObjectId string
+const getId = (item) => String(item?._id ?? item ?? "");
 
 // Check whether an array contains the current user's ID
 const hasUser = (array, userId) => {
     if (!userId || !Array.isArray(array)) return false;
-
     return array.some((item) => getId(item) === String(userId));
 };
 
@@ -49,21 +41,22 @@ const IdeaCard = ({
     onEdit,
     openComments = false,
 }) => {
-    // Get logged-in user
     const user = JSON.parse(localStorage.getItem("user") || "null");
-
-    // MongoDB user ID returned from login
     const userId = user?.id || user?._id || null;
 
-    // Check whether the logged-in user owns this idea
     const isOwner = userId === getId(idea.userId);
+
+    // Market validation score
+    const validationScore = Math.min(
+        100,
+        Math.max(0, Number(idea.validationScore) || 0)
+    );
 
     // Engagement states
     const [likedBy, setLikedBy] = useState(idea.likedBy || []);
     const [dislikedBy, setDislikedBy] = useState(idea.dislikedBy || []);
     const [savedBy, setSavedBy] = useState(idea.savedBy || []);
 
-    // Check current user's engagement using MongoDB ID
     const liked = hasUser(likedBy, userId);
     const disliked = hasUser(dislikedBy, userId);
     const saved = hasUser(savedBy, userId);
@@ -73,7 +66,7 @@ const IdeaCard = ({
     const [comment, setComment] = useState("");
     const [comments, setComments] = useState(idea.comments || []);
 
-    // Validation state
+    // Market validation state
     const [showValidation, setShowValidation] = useState(false);
 
     // Report states
@@ -82,71 +75,11 @@ const IdeaCard = ({
     const [reportDetails, setReportDetails] = useState("");
     const [reporting, setReporting] = useState(false);
 
-    const likes = likedBy.length;
-    const saves = savedBy.length;
-    const commentCount = comments.length;
-
-    const validationScore = Math.min(
-        100,
-        likes * 4 + saves * 5 + commentCount * 3
-    );
-
-    const getValidationStatus = (score) => {
-        if (score >= 85) return "Highly Validated";
-        if (score >= 70) return "Promising Idea";
-        if (score >= 50) return "Moderate Interest";
-        if (score >= 30) return "Early Interest";
-        return "Low Interest";
-    };
-
-    const getStatusIcon = (score) => {
-        if (score >= 85) return FaRocket;
-        if (score >= 70) return FaCheckCircle;
-        if (score >= 50) return FaAdjust;
-        if (score >= 30) return FaRegClock;
-        return FaExclamationCircle;
-    };
-
-    const getStatusColor = (score) => {
-        if (score >= 85) {
-            return {
-                solid: "#22C55E",
-                soft: "#F0FDF4",
-            };
-        }
-
-        if (score >= 70) {
-            return {
-                solid: "#FACC15",
-                soft: "#F7FEE7",
-            };
-        }
-
-        if (score >= 50) {
-            return {
-                solid: "#F59E0B",
-                soft: "#FFFBEB",
-            };
-        }
-
-        if (score >= 30) {
-            return {
-                solid: "#F97316",
-                soft: "#FFF7ED",
-            };
-        }
-
-        return {
-            solid: "#EF4444",
-            soft: "#FEF2F2",
-        };
-    };
-
     // LIKE IDEA
     const handleLike = async () => {
         try {
             if (!userId) {
-                console.log("Please login to like an idea.");
+                toast.error("Please login to like an idea.");
                 return;
             }
 
@@ -155,9 +88,8 @@ const IdeaCard = ({
             setLikedBy(res.data.idea.likedBy || []);
             setDislikedBy(res.data.idea.dislikedBy || []);
         } catch (error) {
-            console.error(
-                "Like error:",
-                error.response?.data?.message || error.message
+            toast.error(
+                error.response?.data?.message || "Failed to like idea."
             );
         }
     };
@@ -166,7 +98,7 @@ const IdeaCard = ({
     const handleDislike = async () => {
         try {
             if (!userId) {
-                console.log("Please login to dislike an idea.");
+                toast.error("Please login to dislike an idea.");
                 return;
             }
 
@@ -175,9 +107,8 @@ const IdeaCard = ({
             setLikedBy(res.data.idea.likedBy || []);
             setDislikedBy(res.data.idea.dislikedBy || []);
         } catch (error) {
-            console.error(
-                "Dislike error:",
-                error.response?.data?.message || error.message
+            toast.error(
+                error.response?.data?.message || "Failed to dislike idea."
             );
         }
     };
@@ -186,17 +117,15 @@ const IdeaCard = ({
     const handleSave = async () => {
         try {
             if (!userId) {
-                console.log("Please login to save an idea.");
+                toast.error("Please login to save an idea.");
                 return;
             }
 
             const res = await api.put(`/ideas/${idea._id}/save`);
 
-            // Backend returns whether the idea is now saved
             if (res.data.saved) {
                 setSavedBy((prev) => {
                     if (hasUser(prev, userId)) return prev;
-
                     return [...prev, userId];
                 });
             } else {
@@ -205,29 +134,25 @@ const IdeaCard = ({
                 );
             }
         } catch (error) {
-            console.error(
-                "Save error:",
-                error.response?.data?.message || error.message
+            toast.error(
+                error.response?.data?.message || "Failed to save idea."
             );
         }
     };
 
     // ADD COMMENT
     const handleComment = async () => {
-        if (comment.trim() === "") return;
+        if (!comment.trim()) return;
 
         try {
             if (!userId) {
-                console.log("Please login to comment.");
+                toast.error("Please login to comment.");
                 return;
             }
 
-            const res = await api.post(
-                `/ideas/${idea._id}/comment`,
-                {
-                    text: comment.trim(),
-                }
-            );
+            const res = await api.post(`/ideas/${idea._id}/comment`, {
+                text: comment.trim(),
+            });
 
             setComments(
                 res.data.comments || res.data.idea?.comments || []
@@ -235,9 +160,8 @@ const IdeaCard = ({
 
             setComment("");
         } catch (error) {
-            console.error(
-                "Comment error:",
-                error.response?.data?.message || error.message
+            toast.error(
+                error.response?.data?.message || "Failed to add comment."
             );
         }
     };
@@ -271,8 +195,7 @@ const IdeaCard = ({
             setReportDetails("");
         } catch (error) {
             toast.error(
-                error.response?.data?.message ||
-                    "Failed to submit report."
+                error.response?.data?.message || "Failed to submit report."
             );
         } finally {
             setReporting(false);
@@ -280,23 +203,21 @@ const IdeaCard = ({
     };
 
     return (
-        <div className="w-full min-w-0 bg-white rounded-3xl shadow-sm hover:shadow-lg p-4 sm:p-6 lg:p-8 mb-4 sm:mb-6 border border-gray-100 transition-shadow duration-300">
+        <div className="w-full min-w-0 mb-4 sm:mb-6 rounded-3xl border border-gray-100 bg-white p-4 shadow-sm transition-shadow duration-300 hover:shadow-lg sm:p-6 lg:p-8">
 
             {/* Header */}
             <div className="flex items-start justify-between gap-3">
-
-                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-
-                    <div className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-full bg-linear-to-br from-[#1A3D63] to-[#4A7FA7] text-white flex items-center justify-center font-semibold text-sm sm:text-base shadow-sm">
+                <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-[#1A3D63] to-[#4A7FA7] text-sm font-semibold text-white shadow-sm sm:h-11 sm:w-11 sm:text-base">
                         {idea.createdBy?.charAt(0)?.toUpperCase() || "U"}
                     </div>
 
                     <div className="min-w-0">
-                        <h2 className="font-semibold text-[#1A3D63] text-sm truncate">
+                        <h2 className="truncate text-sm font-semibold text-[#1A3D63]">
                             {idea.createdBy || "User"}
                         </h2>
 
-                        <p className="text-xs text-gray-400 truncate">
+                        <p className="truncate text-xs text-gray-400">
                             {new Date(idea.createdAt).toLocaleString(undefined, {
                                 month: "short",
                                 day: "numeric",
@@ -307,287 +228,167 @@ const IdeaCard = ({
                     </div>
                 </div>
 
-                <span className="shrink-0 max-w-[40%] px-2.5 sm:px-3 py-1 rounded-full bg-[#EAF3FB] text-[#1A3D63] text-[10px] sm:text-xs font-medium tracking-wide truncate">
+                <span className="max-w-[40%] shrink-0 truncate rounded-full bg-[#EAF3FB] px-2.5 py-1 text-[10px] font-medium tracking-wide text-[#1A3D63] sm:px-3 sm:text-xs">
                     {idea.category}
                 </span>
-
             </div>
 
             {/* Title */}
-            <h1 className="text-lg sm:text-xl lg:text-2xl font-bold text-[#0F2A47] mt-4 sm:mt-5 leading-snug break-words">
+            <h1 className="mt-4 break-words text-lg font-bold leading-snug text-[#0F2A47] sm:mt-5 sm:text-xl lg:text-2xl">
                 {idea.title}
             </h1>
 
             {/* Description */}
-            <p className="mt-3 text-gray-600 leading-relaxed text-sm sm:text-[15px] break-words">
+            <p className="mt-3 break-words text-sm leading-relaxed text-gray-600 sm:text-[15px]">
                 {idea.description}
             </p>
 
             {/* Problem / Solution */}
-            <div className="mt-5 sm:mt-6 grid gap-3 sm:gap-4">
+            <div className="mt-5 grid gap-3 sm:mt-6 sm:gap-4">
 
                 {/* Problem */}
-                <div className="group rounded-2xl border border-[#D8EAF6] bg-[#F7FBFE] p-4 sm:p-5 hover:border-[#B9D9EE] hover:shadow-md hover:shadow-[#4A7FA7]/10 transition-all duration-300">
-
-                    <div className="flex items-center gap-3 mb-3">
-
-                        <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-[#DDEEF9] flex items-center justify-center">
+                <div className="group rounded-2xl border border-[#D8EAF6] bg-[#F7FBFE] p-4 transition-all duration-300 hover:border-[#B9D9EE] hover:shadow-md hover:shadow-[#4A7FA7]/10 sm:p-5">
+                    <div className="mb-3 flex items-center gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#DDEEF9] sm:h-10 sm:w-10">
                             <FaExclamationTriangle className="text-[#4A7FA7]" />
                         </div>
 
-                        <div className="min-w-0">
-                            <h3 className="font-semibold text-[#1A3D63] text-sm">
+                        <div>
+                            <h3 className="text-sm font-semibold text-[#1A3D63]">
                                 Problem
                             </h3>
-
                             <p className="text-xs text-gray-400">
                                 Challenge to solve
                             </p>
                         </div>
                     </div>
 
-                    <p className="text-gray-700 leading-relaxed text-sm break-words">
+                    <p className="break-words text-sm leading-relaxed text-gray-700">
                         {idea.problem}
                     </p>
                 </div>
 
                 {/* Solution */}
-                <div className="group rounded-2xl border border-[#D8EAF6] bg-[#F7FBFE] p-4 sm:p-5 hover:border-[#B9D9EE] hover:shadow-md hover:shadow-[#4A7FA7]/10 transition-all duration-300">
-
-                    <div className="flex items-center gap-3 mb-3">
-
-                        <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-[#DDEEF9] flex items-center justify-center">
+                <div className="group rounded-2xl border border-[#D8EAF6] bg-[#F7FBFE] p-4 transition-all duration-300 hover:border-[#B9D9EE] hover:shadow-md hover:shadow-[#4A7FA7]/10 sm:p-5">
+                    <div className="mb-3 flex items-center gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#DDEEF9] sm:h-10 sm:w-10">
                             <FaLightbulb className="text-[#4A7FA7]" />
                         </div>
 
-                        <div className="min-w-0">
-                            <h3 className="font-semibold text-[#1A3D63] text-sm">
+                        <div>
+                            <h3 className="text-sm font-semibold text-[#1A3D63]">
                                 Solution
                             </h3>
-
                             <p className="text-xs text-gray-400">
                                 Proposed approach
                             </p>
                         </div>
                     </div>
 
-                    <p className="text-gray-700 leading-relaxed text-sm break-words">
+                    <p className="break-words text-sm leading-relaxed text-gray-700">
                         {idea.solution}
                     </p>
                 </div>
-
             </div>
 
-            {/* Validation Score */}
+            {/* Market Validation Score */}
             <div className="mt-5">
-
                 <button
-                    onClick={() => setShowValidation(!showValidation)}
-                    className="flex items-center gap-2 text-sm font-medium text-[#1A3D63] hover:text-[#4A7FA7] transition-colors"
+                    onClick={() => setShowValidation((prev) => !prev)}
+                    className="flex items-center gap-2 text-sm font-semibold text-[#1A3D63] transition hover:text-[#4A7FA7]"
                 >
-                    <FaChartLine size={14} />
+                    <FaChartLine size={15} />
 
                     <span>
                         {showValidation
-                            ? "Hide Validation Score"
-                            : "View Validation Score"}
+                            ? "Hide Market Validation"
+                            : "View Market Validation"}
                     </span>
 
-                    {showValidation ? (
-                        <FaChevronUp
-                            size={10}
-                            className="text-gray-400"
-                        />
-                    ) : (
-                        <FaChevronDown
-                            size={10}
-                            className="text-gray-400"
-                        />
-                    )}
+                    {showValidation
+                        ? <FaChevronUp size={12} />
+                        : <FaChevronDown size={12} />}
                 </button>
 
-                {showValidation &&
-                    (() => {
-                        const StatusIcon = getStatusIcon(validationScore);
-                        const { solid, soft } = getStatusColor(validationScore);
+                {showValidation && (
+                    <div className="mt-4 overflow-hidden rounded-2xl border border-[#D8EAF6] bg-gradient-to-br from-[#F6FAFD] to-[#EAF4FB] p-5">
 
-                        const radius = 34;
-                        const circumference = 2 * Math.PI * radius;
+                        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
 
-                        const offset =
-                            circumference -
-                            (validationScore / 100) * circumference;
-
-                        return (
-                            <div className="mt-4 rounded-2xl border border-[#D8EAF6] bg-linear-to-br from-[#F7FBFE] to-white p-4 sm:p-6 shadow-sm">
-
-                                {/* Score Header */}
-                                <div className="flex flex-col sm:flex-row items-center sm:items-center justify-between gap-5">
-
-                                    <div className="w-full sm:w-auto text-center sm:text-left">
-
-                                        <h3 className="font-semibold text-[#1A3D63] text-base">
-                                            Idea Validation Score
-                                        </h3>
-
-                                        <p className="text-xs text-gray-500 mt-1">
-                                            Based on community engagement
-                                        </p>
-
-                                        <span
-                                            className="inline-flex items-center gap-1.5 mt-3 px-3 py-1 rounded-full text-xs font-semibold border"
-                                            style={{
-                                                backgroundColor: soft,
-                                                color: solid,
-                                                borderColor: solid + "33",
-                                            }}
-                                        >
-                                            <StatusIcon
-                                                size={12}
-                                                style={{ color: solid }}
-                                            />
-
-                                            {getValidationStatus(validationScore)}
+                            {/* Circular Score */}
+                            <div className="flex justify-center sm:justify-start">
+                                <div
+                                    className="flex h-28 w-28 shrink-0 items-center justify-center rounded-full shadow-sm"
+                                    style={{
+                                        background: `conic-gradient(#1A3D63 ${validationScore * 3.6}deg, #D8EAF6 0deg)`,
+                                    }}
+                                >
+                                    <div className="flex h-20 w-20 flex-col items-center justify-center rounded-full bg-white">
+                                        <span className="text-2xl font-bold text-[#1A3D63]">
+                                            {validationScore}
+                                        </span>
+                                        <span className="text-[10px] font-medium text-gray-500">
+                                            OUT OF 100
                                         </span>
                                     </div>
-
-                                    {/* Circular progress */}
-                                    <div className="relative w-24 h-24 shrink-0">
-
-                                        <svg
-                                            viewBox="0 0 80 80"
-                                            className="w-24 h-24 -rotate-90"
-                                        >
-                                            <circle
-                                                cx="40"
-                                                cy="40"
-                                                r={radius}
-                                                fill="none"
-                                                stroke="#E5EEF5"
-                                                strokeWidth="8"
-                                            />
-
-                                            <circle
-                                                cx="40"
-                                                cy="40"
-                                                r={radius}
-                                                fill="none"
-                                                stroke={solid}
-                                                strokeWidth="8"
-                                                strokeLinecap="round"
-                                                strokeDasharray={circumference}
-                                                strokeDashoffset={offset}
-                                                style={{
-                                                    transition:
-                                                        "stroke-dashoffset 0.6s ease, stroke 0.4s ease",
-                                                }}
-                                            />
-                                        </svg>
-
-                                        <div className="absolute inset-0 flex flex-col items-center justify-center">
-
-                                            <span className="text-xl font-bold text-[#1A3D63] leading-none">
-                                                {validationScore}
-                                            </span>
-
-                                            <span className="text-[10px] text-gray-400 mt-0.5">
-                                                / 100
-                                            </span>
-                                        </div>
-
-                                    </div>
-
                                 </div>
+                            </div>
+
+                            {/* Score Information */}
+                            <div className="flex-1 text-center sm:text-left">
+                                <h3 className="text-lg font-bold text-[#0A1931]">
+                                    Market Validation Score
+                                </h3>
+
+                                <p className="mt-1 text-sm leading-relaxed text-gray-600">
+                                   Shows the idea's potential through community feedback and market interest.
+                                </p>
 
                                 {/* Progress Bar */}
-                                <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden mt-5">
+                                <div className="mt-4">
+                                    <div className="mb-2 flex justify-between text-xs font-medium text-gray-600">
+                                        <span>Validation Progress</span>
+                                        <span>{validationScore}%</span>
+                                    </div>
 
-                                    <div
-                                        className="h-full rounded-full transition-all duration-500"
-                                        style={{
-                                            width: `${validationScore}%`,
-                                            backgroundColor: solid,
-                                        }}
-                                    />
+                                    <div className="h-2.5 overflow-hidden rounded-full bg-[#D8EAF6]">
+                                        <div
+                                            className="h-full rounded-full bg-[#1A3D63] transition-all duration-500"
+                                            style={{
+                                                width: `${validationScore}%`,
+                                            }}
+                                        />
+                                    </div>
                                 </div>
-
-                                {/* Breakdown */}
-                                <div className="grid grid-cols-3 gap-2 sm:gap-3 mt-5">
-
-                                    {/* Likes */}
-                                    <div className="flex flex-col items-center gap-1.5 bg-white rounded-xl p-2.5 sm:p-3.5 border border-gray-100 hover:border-[#D8EAF6] hover:shadow-sm transition-all">
-
-                                        <div className="w-8 h-8 rounded-full bg-[#e7fff0] flex items-center justify-center">
-                                            <FaHeart
-                                                className="text-[#22C55E]"
-                                                size={13}
-                                            />
-                                        </div>
-
-                                        <p className="font-bold text-[#22C55E] leading-none">
-                                            {likes}
-                                        </p>
-
-                                        <p className="text-[10px] sm:text-[11px] text-[#22C55E]">
-                                            Likes
-                                        </p>
-                                    </div>
-
-                                    {/* Saves */}
-                                    <div className="flex flex-col items-center gap-1.5 bg-white rounded-xl p-2.5 sm:p-3.5 border border-gray-100 hover:border-[#D8EAF6] hover:shadow-sm transition-all">
-
-                                        <div className="w-8 h-8 rounded-full bg-[#fff8f8] flex items-center justify-center">
-                                            <FaBookmark
-                                                className="text-[#EF4444]"
-                                                size={12}
-                                            />
-                                        </div>
-
-                                        <p className="text-base font-bold text-[#EF4444] leading-none">
-                                            {saves}
-                                        </p>
-
-                                        <p className="text-[10px] sm:text-[11px] text-[#EF4444]">
-                                            Saves
-                                        </p>
-                                    </div>
-
-                                    {/* Comments */}
-                                    <div className="flex flex-col items-center gap-1.5 bg-white rounded-xl p-2.5 sm:p-3.5 border border-gray-100 hover:border-[#D8EAF6] hover:shadow-sm transition-all">
-
-                                        <div className="w-8 h-8 rounded-full bg-[#EAF3FB] flex items-center justify-center">
-                                            <MdOutlineInsertComment
-                                                className="text-[#4A7FA7]"
-                                                size={15}
-                                            />
-                                        </div>
-
-                                        <p className="text-base font-bold text-[#4A7FA7] leading-none">
-                                            {commentCount}
-                                        </p>
-
-                                        <p className="text-[10px] sm:text-[11px] text-[#4A7FA7]">
-                                            Comments
-                                        </p>
-                                    </div>
-
-                                </div>
-
                             </div>
-                        );
-                    })()}
+                        </div>
 
+                        {/* Methodology Note */}
+                        <div className="mt-5 flex items-start gap-2 border-t border-[#D8EAF6] pt-4">
+                            <FaChartLine
+                                className="mt-0.5 shrink-0 text-[#4A7FA7]"
+                                size={14}
+                            />
+
+                            <p className="text-xs leading-relaxed text-gray-500">
+                                Calculated using unique commenter diversity,
+                                comment depth, sentiment analysis, and optional
+                                external market signals. 
+                            </p>
+                        </div>
+                    </div>
+                )}
             </div>
 
             {/* Footer */}
-            <div className="border-t border-gray-100 mt-5 sm:mt-6 pt-4">
+            <div className="mt-5 border-t border-gray-100 pt-4 sm:mt-6">
 
                 {/* Report Button */}
                 {!isOwner && (
-                    <div className="flex justify-end mb-3">
+                    <div className="mb-3 flex justify-end">
                         <button
                             onClick={() => setShowReportModal(true)}
-                            className="flex items-center gap-2 text-sm text-gray-500 hover:text-red-500 transition"
+                            className="flex items-center gap-2 text-sm text-gray-500 transition hover:text-red-500"
                         >
                             <IoFlagOutline />
                             Report Idea
@@ -596,13 +397,11 @@ const IdeaCard = ({
                 )}
 
                 {showActions ? (
-
                     /* My Ideas Page */
-                    <div className="flex flex-col sm:flex-row justify-end gap-2 sm:gap-3">
-
+                    <div className="flex flex-col justify-end gap-2 sm:flex-row sm:gap-3">
                         <button
                             onClick={() => onEdit(idea)}
-                            className="text-[#1A3D63] hover:bg-[#264F7E] hover:text-white transition-colors px-5 py-2 rounded-xl flex items-center justify-center gap-2 text-sm font-medium"
+                            className="flex items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-medium text-[#1A3D63] transition-colors hover:bg-[#264F7E] hover:text-white"
                         >
                             <FaEdit size={14} />
                             Edit
@@ -610,73 +409,60 @@ const IdeaCard = ({
 
                         <button
                             onClick={() => onDelete(idea._id)}
-                            className="text-red-500 hover:bg-red-50 transition-colors flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-sm font-medium"
+                            className="flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium text-red-500 transition-colors hover:bg-red-50"
                         >
                             <FaTrash size={13} />
                             Delete
                         </button>
                     </div>
-
                 ) : (
-
                     /* Homepage */
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 
                         {/* Like / Dislike */}
-                        <div className="flex items-center justify-between sm:justify-start p-1 w-full sm:w-auto">
+                        <div className="flex w-full items-center justify-between p-1 sm:w-auto sm:justify-start">
 
-                            {/* Like */}
                             <button
                                 onClick={handleLike}
-                                className={`flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-full transition-all duration-200 text-sm ${
+                                className={`flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-sm transition-all duration-200 sm:px-3.5 ${
                                     liked
-                                        ? "bg-white text-[#1A3D63] font-medium"
+                                        ? "bg-white font-medium text-[#1A3D63]"
                                         : "text-gray-500 hover:text-[#1A3D63]"
                                 }`}
                             >
-                                {liked ? (
-                                    <BiSolidLike size={18} />
-                                ) : (
-                                    <BiLike size={18} />
-                                )}
-
+                                {liked
+                                    ? <BiSolidLike size={18} />
+                                    : <BiLike size={18} />}
                                 <span>{likedBy.length}</span>
                             </button>
 
-                            {/* Dislike */}
                             <button
                                 onClick={handleDislike}
-                                className={`flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-full transition-all duration-200 text-sm ${
+                                className={`flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-sm transition-all duration-200 sm:px-3.5 ${
                                     disliked
-                                        ? "bg-white text-gray-800 font-medium"
+                                        ? "bg-white font-medium text-gray-800"
                                         : "text-gray-500 hover:text-gray-800"
                                 }`}
                             >
-                                {disliked ? (
-                                    <BiSolidDislike size={18} />
-                                ) : (
-                                    <BiDislike size={18} />
-                                )}
-
+                                {disliked
+                                    ? <BiSolidDislike size={18} />
+                                    : <BiDislike size={18} />}
                                 <span>{dislikedBy.length}</span>
                             </button>
-
                         </div>
 
                         {/* Comment / Save */}
-                        <div className="flex items-center justify-between sm:justify-end gap-1 w-full sm:w-auto">
+                        <div className="flex w-full items-center justify-between gap-1 sm:w-auto sm:justify-end">
 
-                            {/* Comment */}
                             <button
-                                onClick={() => setShowComments(!showComments)}
-                                className={`flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full transition-all duration-200 text-sm ${
+                                onClick={() => setShowComments((prev) => !prev)}
+                                className={`flex items-center justify-center gap-1.5 rounded-full px-2.5 py-1.5 text-sm transition-all duration-200 sm:px-3.5 ${
                                     showComments
-                                        ? "bg-[#EAF3FB] text-[#1A3D63] font-medium"
+                                        ? "bg-[#EAF3FB] font-medium text-[#1A3D63]"
                                         : "text-gray-500 hover:bg-gray-100"
                                 }`}
                             >
                                 <MdOutlineInsertComment size={19} />
-
                                 <span>
                                     {comments.length > 0
                                         ? comments.length
@@ -684,66 +470,52 @@ const IdeaCard = ({
                                 </span>
                             </button>
 
-                            {/* Save */}
                             <button
                                 onClick={handleSave}
-                                className={`flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full transition-all duration-200 text-sm ${
+                                className={`flex items-center justify-center gap-1.5 rounded-full px-2.5 py-1.5 text-sm transition-all duration-200 sm:px-3.5 ${
                                     saved
-                                        ? "text-[#E0263A] bg-[#FCE8EA] font-medium"
+                                        ? "bg-[#FCE8EA] font-medium text-[#E0263A]"
                                         : "text-gray-500 hover:bg-gray-100"
                                 }`}
                             >
-                                {saved ? (
-                                    <FaHeart size={16} />
-                                ) : (
-                                    <IoMdHeartEmpty size={19} />
-                                )}
-
-                                <span>
-                                    {saved ? "Saved" : "Save"}
-                                </span>
+                                {saved
+                                    ? <FaHeart size={16} />
+                                    : <IoMdHeartEmpty size={19} />}
+                                <span>{saved ? "Saved" : "Save"}</span>
                             </button>
-
                         </div>
-
                     </div>
                 )}
-
             </div>
 
             {/* Comments */}
             {showComments && (
-                <div className="mt-5 pt-5 border-t border-gray-100">
+                <div className="mt-5 border-t border-gray-100 pt-5">
 
                     {/* Comment Input */}
                     <div className="flex items-center gap-2">
-
                         <input
                             type="text"
                             value={comment}
                             onChange={(e) => setComment(e.target.value)}
                             onKeyDown={handleCommentKeyDown}
                             placeholder="Write a comment..."
-                            className="flex-1 min-w-0 border border-gray-200 rounded-full px-4 py-2.5 text-sm outline-none focus:border-[#4A7FA7] focus:ring-2 focus:ring-[#EAF3FB] transition"
+                            className="min-w-0 flex-1 rounded-full border border-gray-200 px-4 py-2.5 text-sm outline-none transition focus:border-[#4A7FA7] focus:ring-2 focus:ring-[#EAF3FB]"
                         />
 
                         <button
                             onClick={handleComment}
                             disabled={comment.trim() === ""}
                             aria-label="Send comment"
-                            className="shrink-0 w-10 h-10 rounded-full bg-[#1A3D63] text-white flex items-center justify-center hover:bg-[#264F7E] disabled:opacity-40 disabled:hover:bg-[#1A3D63] transition-colors"
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1A3D63] text-white transition-colors hover:bg-[#264F7E] disabled:opacity-40 disabled:hover:bg-[#1A3D63]"
                         >
                             <IoSend size={16} />
                         </button>
-
                     </div>
 
                     {/* Comments List */}
                     <div className="mt-4 space-y-2.5">
-
                         {comments.map((c, index) => {
-                            // Backend may return a populated user object
-                            // or a plain user ID
                             const commentUser =
                                 typeof c.user === "object"
                                     ? c.user?.name || "User"
@@ -752,41 +524,35 @@ const IdeaCard = ({
                             return (
                                 <div
                                     key={c._id || index}
-                                    className="flex gap-3 bg-[#F7F9FB] rounded-2xl p-3 sm:p-3.5"
+                                    className="flex gap-3 rounded-2xl bg-[#F7F9FB] p-3 sm:p-3.5"
                                 >
-
-                                    <div className="w-8 h-8 shrink-0 rounded-full bg-[#4A7FA7] text-white flex items-center justify-center text-xs font-semibold">
+                                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#4A7FA7] text-xs font-semibold text-white">
                                         {commentUser.charAt(0).toUpperCase()}
                                     </div>
 
                                     <div className="min-w-0">
-                                        <h3 className="font-semibold text-[#1A3D63] text-sm">
+                                        <h3 className="text-sm font-semibold text-[#1A3D63]">
                                             {commentUser}
                                         </h3>
 
-                                        <p className="text-gray-600 text-sm mt-0.5 break-words">
+                                        <p className="mt-0.5 break-words text-sm text-gray-600">
                                             {c.text}
                                         </p>
                                     </div>
-
                                 </div>
                             );
                         })}
-
                     </div>
-
                 </div>
             )}
 
             {/* Report Idea Modal */}
             {showReportModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-
-                    <div className="bg-white w-full max-w-md rounded-2xl shadow-xl p-6">
+                    <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
 
                         {/* Modal Header */}
-                        <div className="flex justify-between items-center mb-5">
-
+                        <div className="mb-5 flex items-center justify-between">
                             <h2 className="text-xl font-bold text-[#1A3D63]">
                                 Report this idea
                             </h2>
@@ -794,24 +560,23 @@ const IdeaCard = ({
                             <button
                                 onClick={() => setShowReportModal(false)}
                                 disabled={reporting}
-                                className="text-gray-500 hover:text-red-500 text-xl"
+                                className="text-xl text-gray-500 hover:text-red-500"
                             >
                                 <IoClose />
                             </button>
-
                         </div>
 
                         <form onSubmit={handleReport}>
 
                             {/* Report Reason */}
-                            <label className="block text-sm font-medium mb-2">
+                            <label className="mb-2 block text-sm font-medium">
                                 Reason
                             </label>
 
                             <select
                                 value={reportReason}
                                 onChange={(e) => setReportReason(e.target.value)}
-                                className="w-full border border-gray-200 rounded-xl p-3 mb-4 outline-none focus:border-[#4A7FA7]"
+                                className="mb-4 w-full rounded-xl border border-gray-200 p-3 outline-none focus:border-[#4A7FA7]"
                             >
                                 <option value="Spam">Spam</option>
                                 <option value="Inappropriate Content">
@@ -827,7 +592,7 @@ const IdeaCard = ({
                             </select>
 
                             {/* Additional Details */}
-                            <label className="block text-sm font-medium mb-2">
+                            <label className="mb-2 block text-sm font-medium">
                                 Additional details (optional)
                             </label>
 
@@ -837,17 +602,16 @@ const IdeaCard = ({
                                 maxLength={500}
                                 rows={4}
                                 placeholder="Explain why you are reporting this idea..."
-                                className="w-full border border-gray-200 rounded-xl p-3 resize-none mb-4 outline-none focus:border-[#4A7FA7]"
+                                className="mb-4 w-full resize-none rounded-xl border border-gray-200 p-3 outline-none focus:border-[#4A7FA7]"
                             />
 
                             {/* Modal Buttons */}
                             <div className="flex justify-end gap-3">
-
                                 <button
                                     type="button"
                                     disabled={reporting}
                                     onClick={() => setShowReportModal(false)}
-                                    className="px-4 py-2 rounded-xl border border-gray-200 text-gray-600 hover:bg-gray-50"
+                                    className="rounded-xl border border-gray-200 px-4 py-2 text-gray-600 hover:bg-gray-50"
                                 >
                                     Cancel
                                 </button>
@@ -855,22 +619,17 @@ const IdeaCard = ({
                                 <button
                                     type="submit"
                                     disabled={reporting}
-                                    className="px-5 py-2 rounded-xl bg-red-500 text-white hover:bg-red-600 disabled:opacity-50 transition-colors"
+                                    className="rounded-xl bg-red-500 px-5 py-2 text-white transition-colors hover:bg-red-600 disabled:opacity-50"
                                 >
                                     {reporting
                                         ? "Submitting..."
                                         : "Submit Report"}
                                 </button>
-
                             </div>
-
                         </form>
-
                     </div>
-
                 </div>
             )}
-
         </div>
     );
 };
