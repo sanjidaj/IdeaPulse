@@ -12,10 +12,11 @@ const ideaSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+
     tags: {
-  type: [String],
-  default: [],
-},
+      type: [String],
+      default: [],
+    },
 
     description: {
       type: String,
@@ -41,6 +42,12 @@ const ideaSchema = new mongoose.Schema(
     createdBy: {
       type: String,
       required: true,
+    },
+
+    // Moderation status
+    isHidden: {
+      type: Boolean,
+      default: false,
     },
 
     upvotes: {

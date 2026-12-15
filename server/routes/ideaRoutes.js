@@ -15,7 +15,10 @@ import {
   updateIdea,
 } from "../controllers/ideaController.js";
 
-import { verifyToken } from "../middleware/authMiddleware.js";
+import {
+  verifyToken,
+  optionalVerifyToken,
+} from "../middleware/authMiddleware.js";
 const router = express.Router();
 
 
@@ -29,7 +32,7 @@ router.get("/my-ideas", verifyToken, getMyIdeas);
 router.get("/saved", verifyToken, getSavedIdeas);
 
 // Dynamic route 
-router.get("/:id", getIdeaById);
+router.get("/:id", optionalVerifyToken, getIdeaById);
 
 // Other idea actions
 router.put("/:id/like", verifyToken, likeIdea);

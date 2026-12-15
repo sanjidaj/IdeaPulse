@@ -1,6 +1,6 @@
-
 import { useState } from "react";
 import api from "../services/api";
+import toast from "react-hot-toast";
 
 import {
     BiLike,
@@ -28,7 +28,7 @@ import {
 
 import { IoMdHeartEmpty } from "react-icons/io";
 import { MdOutlineInsertComment } from "react-icons/md";
-import { IoSend } from "react-icons/io5";
+import { IoSend, IoFlagOutline, IoClose } from "react-icons/io5";
 
 // Get the MongoDB ID whether an item is populated or just an ObjectId string
 const getId = (item) => {
@@ -55,6 +55,9 @@ const IdeaCard = ({
     // MongoDB user ID returned from login
     const userId = user?.id || user?._id || null;
 
+    // Check whether the logged-in user owns this idea
+    const isOwner = userId === getId(idea.userId);
+
     // Engagement states
     const [likedBy, setLikedBy] = useState(idea.likedBy || []);
     const [dislikedBy, setDislikedBy] = useState(idea.dislikedBy || []);
@@ -72,6 +75,12 @@ const IdeaCard = ({
 
     // Validation state
     const [showValidation, setShowValidation] = useState(false);
+
+    // Report states
+    const [showReportModal, setShowReportModal] = useState(false);
+    const [reportReason, setReportReason] = useState("Spam");
+    const [reportDetails, setReportDetails] = useState("");
+    const [reporting, setReporting] = useState(false);
 
     const likes = likedBy.length;
     const saves = savedBy.length;
@@ -237,6 +246,36 @@ const IdeaCard = ({
         if (e.key === "Enter") {
             e.preventDefault();
             handleComment();
+        }
+    };
+
+    // REPORT IDEA
+    const handleReport = async (e) => {
+        e.preventDefault();
+
+        try {
+            setReporting(true);
+
+            const res = await api.post("/reports", {
+                ideaId: idea._id,
+                reason: reportReason,
+                details: reportDetails,
+            });
+
+            toast.success(
+                res.data.message || "Report submitted successfully."
+            );
+
+            setShowReportModal(false);
+            setReportReason("Spam");
+            setReportDetails("");
+        } catch (error) {
+            toast.error(
+                error.response?.data?.message ||
+                    "Failed to submit report."
+            );
+        } finally {
+            setReporting(false);
         }
     };
 
@@ -543,6 +582,19 @@ const IdeaCard = ({
             {/* Footer */}
             <div className="border-t border-gray-100 mt-5 sm:mt-6 pt-4">
 
+                {/* Report Button */}
+                {!isOwner && (
+                    <div className="flex justify-end mb-3">
+                        <button
+                            onClick={() => setShowReportModal(true)}
+                            className="flex items-center gap-2 text-sm text-gray-500 hover:text-red-500 transition"
+                        >
+                            <IoFlagOutline />
+                            Report Idea
+                        </button>
+                    </div>
+                )}
+
                 {showActions ? (
 
                     /* My Ideas Page */
@@ -720,6 +772,99 @@ const IdeaCard = ({
                                 </div>
                             );
                         })}
+
+                    </div>
+
+                </div>
+            )}
+
+            {/* Report Idea Modal */}
+            {showReportModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+
+                    <div className="bg-white w-full max-w-md rounded-2xl shadow-xl p-6">
+
+                        {/* Modal Header */}
+                        <div className="flex justify-between items-center mb-5">
+
+                            <h2 className="text-xl font-bold text-[#1A3D63]">
+                                Report this idea
+                            </h2>
+
+                            <button
+                                onClick={() => setShowReportModal(false)}
+                                disabled={reporting}
+                                className="text-gray-500 hover:text-red-500 text-xl"
+                            >
+                                <IoClose />
+                            </button>
+
+                        </div>
+
+                        <form onSubmit={handleReport}>
+
+                            {/* Report Reason */}
+                            <label className="block text-sm font-medium mb-2">
+                                Reason
+                            </label>
+
+                            <select
+                                value={reportReason}
+                                onChange={(e) => setReportReason(e.target.value)}
+                                className="w-full border border-gray-200 rounded-xl p-3 mb-4 outline-none focus:border-[#4A7FA7]"
+                            >
+                                <option value="Spam">Spam</option>
+                                <option value="Inappropriate Content">
+                                    Inappropriate Content
+                                </option>
+                                <option value="Harassment">
+                                    Harassment
+                                </option>
+                                <option value="False Information">
+                                    False Information
+                                </option>
+                                <option value="Other">Other</option>
+                            </select>
+
+                            {/* Additional Details */}
+                            <label className="block text-sm font-medium mb-2">
+                                Additional details (optional)
+                            </label>
+
+                            <textarea
+                                value={reportDetails}
+                                onChange={(e) => setReportDetails(e.target.value)}
+                                maxLength={500}
+                                rows={4}
+                                placeholder="Explain why you are reporting this idea..."
+                                className="w-full border border-gray-200 rounded-xl p-3 resize-none mb-4 outline-none focus:border-[#4A7FA7]"
+                            />
+
+                            {/* Modal Buttons */}
+                            <div className="flex justify-end gap-3">
+
+                                <button
+                                    type="button"
+                                    disabled={reporting}
+                                    onClick={() => setShowReportModal(false)}
+                                    className="px-4 py-2 rounded-xl border border-gray-200 text-gray-600 hover:bg-gray-50"
+                                >
+                                    Cancel
+                                </button>
+
+                                <button
+                                    type="submit"
+                                    disabled={reporting}
+                                    className="px-5 py-2 rounded-xl bg-red-500 text-white hover:bg-red-600 disabled:opacity-50 transition-colors"
+                                >
+                                    {reporting
+                                        ? "Submitting..."
+                                        : "Submit Report"}
+                                </button>
+
+                            </div>
+
+                        </form>
 
                     </div>
 

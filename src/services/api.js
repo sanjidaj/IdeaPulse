@@ -106,5 +106,5 @@ api.interceptors.response.use(
     }
   }
 );
-
+window.getMyAccessToken = getAccessToken;
 export default api;

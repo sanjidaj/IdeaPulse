@@ -1,3 +1,4 @@
+
 import {
     FaHome,
     FaLightbulb,
@@ -5,17 +6,21 @@ import {
     FaHeart,
     FaChartBar,
     FaCompass,
+    FaFlag,
 } from "react-icons/fa";
 
 import { Link, useLocation } from "react-router";
 import { RxCross2 } from "react-icons/rx";
 import { HiBars3 } from "react-icons/hi2";
-// import { useState } from "react";
 
 const Sidebar = ({ open, setOpen }) => {
     const location = useLocation();
 
-    const menuItems = [
+    const user = JSON.parse(localStorage.getItem("user") || "null");
+    const isAdmin = user?.role === "admin";
+
+    // Normal user menu
+    const userMenuItems = [
         {
             name: "Home",
             path: "/homepage",
@@ -48,13 +53,37 @@ const Sidebar = ({ open, setOpen }) => {
         },
     ];
 
+    // Admin menu
+    const adminMenuItems = [
+        {
+            name: "Admin Dashboard",
+            path: "/admin",
+            icon: <FaChartBar />,
+        },
+        {
+            name: "Reports Management",
+            path: "/admin/reports",
+            icon: <FaFlag />,
+        },
+    ];
+
+    const menuItems = isAdmin ? adminMenuItems : userMenuItems;
+
     return (
-        <aside className={`fixed left-0 top-16 z-40 h-[calc(100vh-4rem)] bg-[#0F2A47] flex flex-col shrink-0 transition-[width] duration-300 ease-in-out ${open ? "w-72" : "w-20"} max-md:w-16`}>
+        <aside
+            className={`fixed left-0 top-16 z-40 h-[calc(100vh-4rem)] bg-[#0F2A47] flex flex-col shrink-0 transition-[width] duration-300 ease-in-out ${
+                open ? "w-72" : "w-20"
+            } max-md:w-16`}
+        >
             {/* Ambient glow */}
             <div className="pointer-events-none absolute -left-24 top-1/3 h-72 w-72 rounded-full bg-[#4FA3E3]/10 blur-3xl" />
 
             {/* Header */}
-            <div className={`relative flex items-center border-b border-white/10 min-h-[60px] ${open ? "justify-end px-5" : "justify-center"} max-md:justify-center max-md:px-0`}>
+            <div
+                className={`relative flex items-center border-b border-white/10 min-h-[60px] ${
+                    open ? "justify-end px-5" : "justify-center"
+                } max-md:justify-center max-md:px-0`}
+            >
                 {/* Desktop collapse/expand */}
                 <div className="max-md:hidden">
                     {open ? (
@@ -86,16 +115,36 @@ const Sidebar = ({ open, setOpen }) => {
                         <Link
                             key={item.name}
                             to={item.path}
-                            className={`group relative flex items-center py-3 rounded-xl transition-all duration-200 ${open ? "gap-3 px-3.5 justify-start" : "justify-center"} max-md:justify-center max-md:px-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4FA3E3]/70 ${isActive ? "bg-white/10 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]" : "text-white/80 hover:bg-white/5 hover:text-white/90"}`}
+                            className={`group relative flex items-center py-3 rounded-xl transition-all duration-200 ${
+                                open
+                                    ? "gap-3 px-3.5 justify-start"
+                                    : "justify-center"
+                            } max-md:justify-center max-md:px-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4FA3E3]/70 ${
+                                isActive
+                                    ? "bg-white/10 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]"
+                                    : "text-white/80 hover:bg-white/5 hover:text-white/90"
+                            }`}
                         >
                             {/* Icon */}
-                            <span className={`text-lg shrink-0 transition-transform duration-200 ${isActive ? "text-[#4FA3E3]" : "group-hover:scale-110 group-hover:text-[#4FA3E3]/80"}`}>
+                            <span
+                                className={`text-lg shrink-0 transition-transform duration-200 ${
+                                    isActive
+                                        ? "text-[#4FA3E3]"
+                                        : "group-hover:scale-110 group-hover:text-[#4FA3E3]/80"
+                                }`}
+                            >
                                 {item.icon}
                             </span>
 
                             {/* Text */}
                             {open && (
-                                <span className={`text-[14px] tracking-tight transition-colors duration-200 max-md:hidden ${isActive ? "font-semibold text-[#4FA3E3]" : "font-medium group-hover:text-[#4FA3E3]/80"}`}>
+                                <span
+                                    className={`text-[14px] tracking-tight transition-colors duration-200 max-md:hidden ${
+                                        isActive
+                                            ? "font-semibold text-[#4FA3E3]"
+                                            : "font-medium group-hover:text-[#4FA3E3]/80"
+                                    }`}
+                                >
                                     {item.name}
                                 </span>
                             )}

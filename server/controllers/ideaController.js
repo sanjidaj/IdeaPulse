@@ -1,12 +1,33 @@
-
 import mongoose from "mongoose";
 
 import Idea from "../models/idea.js";
 import User from "../models/User.js";
 import Notification from "../models/Notification.js";
-
+import { checkContent } from "../utils/contentModeration.js";
 // HELPER FUNCTIONS
 
+// Hidden ideas are visible only to their owner or an admin.
+const canViewHiddenIdea = (idea, user) => {
+  if (!user) return false;
+
+  return (
+    String(idea.userId) === String(user.id) ||
+    user.role === "admin"
+  );
+};
+
+// Prevent interactions with hidden ideas.
+const rejectHiddenIdeaInteraction = (idea, res) => {
+  if (idea.isHidden) {
+    res.status(404).json({
+      success: false,
+      message: "Idea not found.",
+    });
+    return true;
+  }
+
+  return false;
+};
 
 // Safely check whether an array contains a user ID
 const hasUser = (array, userId) => {
@@ -53,7 +74,6 @@ const populateComments = async (idea) => {
   return idea;
 };
 
-
 // Create and emit notification without interrupting the main interaction
 const createInteractionNotification = async ({
   idea,
@@ -74,7 +94,7 @@ const createInteractionNotification = async ({
       return;
     }
 
-    // 1. Save notification in MongoDB
+    // Save notification in MongoDB
     const notification = await Notification.create({
       recipient: idea.userId,
       sender: userId,
@@ -82,19 +102,20 @@ const createInteractionNotification = async ({
       type,
       message: `${sender.name} ${message}`,
     });
-    await notification.populate([
-  { path: "sender", select: "name" },
-  { path: "ideaId", select: "title" },
-]);
 
-    // 2. Get populated notification details
+    await notification.populate([
+      { path: "sender", select: "name" },
+      { path: "ideaId", select: "title" },
+    ]);
+
+    // Get populated notification details
     const populatedNotification = await Notification.findById(
       notification._id
     )
       .populate("sender", "name")
       .populate("ideaId", "title");
 
-    // 3. Send real-time notification to the idea owner's room
+    // Send real-time notification to the idea owner's room
     if (io) {
       io.to(`user:${idea.userId}`).emit(
         "notification:new",
@@ -106,13 +127,7 @@ const createInteractionNotification = async ({
   }
 };
 
-// Escape special characters for search regex
-// const escapeRegex = (value) => {
-//   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-// };
-
 // CREATE A NEW IDEA
-
 
 export const createIdea = async (req, res) => {
   try {
@@ -147,6 +162,17 @@ export const createIdea = async (req, res) => {
         message: "Please fill all required fields.",
       });
     }
+    // Check idea content before saving
+const moderation = checkContent(
+  [title, category, description, problem, solution].join(" ")
+);
+
+if (moderation.isBlocked) {
+  return res.status(400).json({
+    success: false,
+    message: moderation.reason,
+  });
+}
 
     const idea = await Idea.create({
       title,
@@ -173,13 +199,13 @@ export const createIdea = async (req, res) => {
   }
 };
 
-
 // GET ALL IDEAS
-
 
 export const getIdeas = async (req, res) => {
   try {
-    const ideas = await Idea.find()
+    const ideas = await Idea.find({
+      isHidden: { $ne: true },
+    })
       .sort({ createdAt: -1 })
       .populate("comments.user", "name");
 
@@ -241,7 +267,6 @@ export const getIdeas = async (req, res) => {
 
 // GET LOGGED-IN USER'S IDEAS
 
-
 export const getMyIdeas = async (req, res) => {
   try {
     console.log("Authenticated user ID:", req.user.id);
@@ -272,8 +297,6 @@ export const getMyIdeas = async (req, res) => {
   }
 };
 
-
-
 // LIKE AN IDEA
 
 export const likeIdea = async (req, res) => {
@@ -288,6 +311,8 @@ export const likeIdea = async (req, res) => {
         message: "Idea not found",
       });
     }
+
+    if (rejectHiddenIdeaInteraction(idea, res)) return;
 
     initializeIdeaArrays(idea);
 
@@ -310,7 +335,6 @@ export const likeIdea = async (req, res) => {
       }
     }
 
-    // Save the interaction first
     await idea.save();
 
     // Create notification only when adding a like
@@ -341,7 +365,6 @@ export const likeIdea = async (req, res) => {
   }
 };
 
-
 // DISLIKE AN IDEA
 
 export const dislikeIdea = async (req, res) => {
@@ -356,6 +379,8 @@ export const dislikeIdea = async (req, res) => {
         message: "Idea not found",
       });
     }
+
+    if (rejectHiddenIdeaInteraction(idea, res)) return;
 
     initializeIdeaArrays(idea);
 
@@ -401,7 +426,6 @@ export const dislikeIdea = async (req, res) => {
 
 // SAVE OR UNSAVE AN IDEA
 
-
 export const saveIdea = async (req, res) => {
   try {
     const userId = new mongoose.Types.ObjectId(req.user.id);
@@ -414,6 +438,8 @@ export const saveIdea = async (req, res) => {
         message: "Idea not found",
       });
     }
+
+    if (rejectHiddenIdeaInteraction(idea, res)) return;
 
     initializeIdeaArrays(idea);
 
@@ -459,6 +485,7 @@ export const saveIdea = async (req, res) => {
 };
 
 // ADD A COMMENT
+
 export const addComment = async (req, res) => {
   try {
     const userId = new mongoose.Types.ObjectId(req.user.id);
@@ -470,6 +497,15 @@ export const addComment = async (req, res) => {
         message: "Comment cannot be empty.",
       });
     }
+    // Check comment content before saving
+const moderation = checkContent(text);
+
+if (moderation.isBlocked) {
+  return res.status(400).json({
+    success: false,
+    message: moderation.reason,
+  });
+}
 
     const idea = await Idea.findById(req.params.id);
 
@@ -479,6 +515,8 @@ export const addComment = async (req, res) => {
         message: "Idea not found",
       });
     }
+
+    if (rejectHiddenIdeaInteraction(idea, res)) return;
 
     initializeIdeaArrays(idea);
 
@@ -523,7 +561,6 @@ export const addComment = async (req, res) => {
   }
 };
 
-
 // DELETE AN IDEA (OWNER ONLY)
 
 export const deleteIdea = async (req, res) => {
@@ -559,7 +596,6 @@ export const deleteIdea = async (req, res) => {
     });
   }
 };
-
 
 // UPDATE AN IDEA (OWNER ONLY)
 
@@ -618,6 +654,7 @@ export const getSavedIdeas = async (req, res) => {
   try {
     const ideas = await Idea.find({
       savedBy: req.user.id,
+      isHidden: { $ne: true },
     })
       .sort({ createdAt: -1 })
       .populate("comments.user", "name");
@@ -636,10 +673,7 @@ export const getSavedIdeas = async (req, res) => {
   }
 };
 
-
 // SEARCH IDEAS
-
-
 
 export const searchIdeas = async (req, res) => {
   try {
@@ -704,6 +738,11 @@ export const searchIdeas = async (req, res) => {
           },
         },
         {
+          $match: {
+            isHidden: { $ne: true },
+          },
+        },
+        {
           $limit: 50,
         },
         {
@@ -732,6 +771,7 @@ export const searchIdeas = async (req, res) => {
       );
 
       ideas = await Idea.find({
+        isHidden: { $ne: true },
         $or: [
           { title: searchRegex },
           { description: searchRegex },
@@ -756,8 +796,6 @@ export const searchIdeas = async (req, res) => {
   }
 };
 
-
-
 // GET A SINGLE IDEA
 
 export const getIdeaById = async (req, res) => {
@@ -765,7 +803,10 @@ export const getIdeaById = async (req, res) => {
     const idea = await Idea.findById(req.params.id)
       .populate("comments.user", "name");
 
-    if (!idea) {
+    if (
+      !idea ||
+      (idea.isHidden && !canViewHiddenIdea(idea, req.user))
+    ) {
       return res.status(404).json({
         success: false,
         message: "Idea not found",
