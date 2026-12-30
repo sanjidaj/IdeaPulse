@@ -18,66 +18,79 @@ import dashboardRoutes from "./routes/dashboardRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import reportRoutes from "./routes/reportRoutes.js";
 
-
 dotenv.config();
 
-connectDB();
-
 const app = express();
-const httpServer = createServer(app);
+const isProduction = process.env.NODE_ENV === "production";
 
-// Socket.IO setup
-const io = new Server(httpServer, {
-  cors: {
-    origin: process.env.CLIENT_URL || "http://localhost:5173",
-    methods: ["GET", "POST"],
-    credentials: true,
-  },
-});
+// Socket.IO is enabled locally only.
+// Vercel serverless functions do not support persistent Socket.IO connections.
+let io;
 
-// Authenticate Socket.IO connections
-io.use((socket, next) => {
-  try {
-    const token = socket.handshake.auth?.token;
+let httpServer;
 
-    if (!token) {
-      return next(new Error("Access token required"));
-    }
+if (!isProduction) {
+  httpServer = createServer(app);
 
-    const decoded = jwt.verify(
-      token,
-      process.env.ACCESS_TOKEN_SECRET
-    );
-
-    socket.user = {
-      id: decoded.id,
-      role: decoded.role,
-    };
-
-    next();
-  } catch (error) {
-    console.error("Socket Authentication Error:", error.message);
-
-    next(new Error("Invalid or expired access token"));
-  }
-});
-
-// Connect authenticated users to their own rooms
-io.on("connection", (socket) => {
-  const room = `user:${socket.user.id}`;
-
-  socket.join(room);
-
-  console.log(`User connected: ${socket.user.id}`);
-
-  socket.on("disconnect", () => {
-    console.log(`User disconnected: ${socket.user.id}`);
+  io = new Server(httpServer, {
+    cors: {
+      origin: process.env.CLIENT_URL || "http://localhost:5173",
+      methods: ["GET", "POST"],
+      credentials: true,
+    },
   });
-});
+
+  // Authenticate Socket.IO connections
+  io.use((socket, next) => {
+    try {
+      const token = socket.handshake.auth?.token;
+
+      if (!token) {
+        return next(new Error("Access token required"));
+      }
+
+      const decoded = jwt.verify(
+        token,
+        process.env.ACCESS_TOKEN_SECRET
+      );
+
+      socket.user = {
+        id: decoded.id,
+        role: decoded.role,
+      };
+
+      next();
+    } catch (error) {
+      console.error("Socket Authentication Error:", error.message);
+      next(new Error("Invalid or expired access token"));
+    }
+  });
+
+  // Connect authenticated users to their own rooms
+  io.on("connection", (socket) => {
+    const room = `user:${socket.user.id}`;
+
+    socket.join(room);
+
+    console.log(`User connected: ${socket.user.id}`);
+
+    socket.on("disconnect", () => {
+      console.log(`User disconnected: ${socket.user.id}`);
+    });
+  });
+} else {
+  // Prevent controller errors when real-time Socket.IO is unavailable
+  io = {
+    to: () => ({
+      emit: () => {},
+    }),
+  };
+}
 
 // Make Socket.IO accessible inside controllers
 app.set("io", io);
 
+// Middleware
 app.use(
   cors({
     origin: process.env.CLIENT_URL || "http://localhost:5173",
@@ -88,7 +101,26 @@ app.use(
 app.use(express.json());
 app.use(cookieParser());
 
-// Routes
+// Health check (does not require MongoDB)
+app.get("/", (req, res) => {
+  res.send("IdeaPulse API Running...");
+});
+
+// Connect to MongoDB before handling API requests
+app.use("/api", async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    console.error("Database Connection Failed:", error.message);
+
+    res.status(503).json({
+      message: "Database connection failed. Please try again later.",
+    });
+  }
+});
+
+// API Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/ideas", ideaRoutes);
 app.use("/api/users", userRoutes);
@@ -96,14 +128,10 @@ app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/reports", reportRoutes);
 
-app.get("/", (req, res) => {
-  res.send("IdeaPulse API Running...");
-});
-
 export default app;
 
-// Start local server
-if (process.env.NODE_ENV !== "production") {
+// Start local server only
+if (!isProduction) {
   const PORT = process.env.PORT || 5000;
 
   httpServer.listen(PORT, () => {
