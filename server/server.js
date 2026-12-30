@@ -19,6 +19,11 @@ import notificationRoutes from "./routes/notificationRoutes.js";
 import reportRoutes from "./routes/reportRoutes.js";
 
 dotenv.config();
+const allowedOrigins = [
+  "http://localhost:5173",
+  "https://idea-pulse-two.vercel.app",
+];
+
 
 const app = express();
 const isProduction = process.env.NODE_ENV === "production";
@@ -33,11 +38,12 @@ if (!isProduction) {
   httpServer = createServer(app);
 
   io = new Server(httpServer, {
-    cors: {
-      origin: process.env.CLIENT_URL || "http://localhost:5173",
-      methods: ["GET", "POST"],
-      credentials: true,
-    },
+   cors: {
+  origin: allowedOrigins,
+  methods: ["GET", "POST"],
+  credentials: true,
+},
+    
   });
 
   // Authenticate Socket.IO connections
@@ -93,7 +99,7 @@ app.set("io", io);
 // Middleware
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || "http://localhost:5173",
+    origin: allowedOrigins,
     credentials: true,
   })
 );
